@@ -1,6 +1,135 @@
 #include <zephyr/kernel.h>
+#include <zephyr/drivers/gpio.h>
+#include <zephyr/smf.h>
+#include <zephyr/sys/printk.h>
+#include <string.h>
+#include "drivers/hfclk.h"
+#include "sampling.h"
+#include "validation.h"
+
+/* Definicao do LED no Devicetree */
+#define LED0_NODE DT_ALIAS(led0)
+static const struct gpio_dt_spec led = GPIO_DT_SPEC_GET(LED0_NODE, gpios);
+
+/* Definicao dos Estados da FSM */
+enum sensor_fsm_states {
+	STATE_SAMPLING,
+	STATE_VALIDATION,
+	STATE_DEEPSLEEP,
+	MAX_STATES
+};
+
+/* Instancia do Contexto da FSM */
+static struct smf_ctx s_ctx;
+
+/* Variaveis de Dados */
+static struct sampling_result last_sample;
+static struct validation_output last_valid_vals;
+static char payload_buffer[64];
+
+/* Variavel global configuravel para o tempo de sleep (em segundos) */
+static uint32_t sleep_interval_sec = 135;
+
+/* Declaracao antecipada das funcoes de estado */
+static enum smf_state_result state_sampling_run(void *obj);
+static enum smf_state_result state_validation_run(void *obj);
+static enum smf_state_result state_deepsleep_run(void *obj);
+
+/* Mapeamento dos estados na tabela do Zephyr SMF */
+static const struct smf_state states[MAX_STATES] = {
+	[STATE_SAMPLING]   = SMF_CREATE_STATE(NULL, state_sampling_run, NULL, NULL, NULL),
+	[STATE_VALIDATION] = SMF_CREATE_STATE(NULL, state_validation_run, NULL, NULL, NULL),
+	[STATE_DEEPSLEEP]  = SMF_CREATE_STATE(NULL, state_deepsleep_run, NULL, NULL, NULL),
+};
+
+/* 1. Estado de Leitura */
+static enum smf_state_result state_sampling_run(void *obj)
+{
+	int err;
+
+	ARG_UNUSED(obj);
+
+	if (hfclk_ctrl_acquire() < 0) {
+		smf_set_state(&s_ctx, &states[STATE_DEEPSLEEP]);
+		return 0;
+	}
+
+	gpio_pin_set_dt(&led, 1);
+
+	err = sampling_run(&last_sample);
+	gpio_pin_set_dt(&led, 0);
+
+	if (err != 0 && !last_sample.pms_ok) {
+		hfclk_ctrl_release_if_needed();
+		smf_set_state(&s_ctx, &states[STATE_DEEPSLEEP]);
+		return 0;
+	}
+
+	smf_set_state(&s_ctx, &states[STATE_VALIDATION]);
+	return 0;
+}
+
+/* 2. Estado de Validacao de Integridade e Formatacao */
+static enum smf_state_result state_validation_run(void *obj)
+{
+	ARG_UNUSED(obj);
+
+	gpio_pin_set_dt(&led, 1);
+	k_sleep(K_MSEC(100));
+	gpio_pin_set_dt(&led, 0);
+
+	(void)validation_process(&last_sample, &last_valid_vals,
+				 payload_buffer, sizeof(payload_buffer));
+
+	hfclk_ctrl_release_if_needed();
+
+	smf_set_state(&s_ctx, &states[STATE_DEEPSLEEP]);
+	return 0;
+}
+
+/* 3. Estado de DeepSleep / Repouso com Tempo Configuravel */
+static enum smf_state_result state_deepsleep_run(void *obj)
+{
+	ARG_UNUSED(obj);
+
+	gpio_pin_set_dt(&led, 0);
+	(void)sampling_set_pms_sleep(true);
+	hfclk_ctrl_release_if_needed();
+
+	printk("[DEEPSLEEP] Entrando em repouso por %u segundos...\n", sleep_interval_sec);
+	k_sleep(K_SECONDS(sleep_interval_sec));
+
+	smf_set_state(&s_ctx, &states[STATE_SAMPLING]);
+	return 0;
+}
 
 int main(void)
 {
-        return 0;
+	int ret;
+
+	printk("Iniciando FSM Modular com HFCLK, IEEE 802.15.4 e DeepSleep\n");
+
+	(void)hfclk_ctrl_init();
+
+	if (!gpio_is_ready_dt(&led)) {
+		return 0;
+	}
+
+	ret = gpio_pin_configure_dt(&led, GPIO_OUTPUT_INACTIVE);
+	if (ret < 0) {
+		return 0;
+	}
+
+	(void)sampling_init();
+
+	smf_set_initial(&s_ctx, &states[STATE_SAMPLING]);
+
+	while (1) {
+		ret = smf_run_state(&s_ctx);
+		if (ret) {
+			break;
+		}
+	}
+
+	return 0;
 }
