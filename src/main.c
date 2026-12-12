@@ -2,6 +2,7 @@
 #include <zephyr/drivers/gpio.h>
 #include <zephyr/smf.h>
 #include <zephyr/sys/printk.h>
+#include <stdbool.h>
 #include <string.h>
 #include "drivers/hfclk.h"
 #include "sampling.h"
@@ -28,7 +29,7 @@ static struct validation_output last_valid_vals;
 static char payload_buffer[64];
 
 /* Variavel global configuravel para o tempo de sleep (em segundos) */
-static uint32_t sleep_interval_sec = 135;
+static uint32_t sleep_interval_sec = 127;
 
 /* Declaracao antecipada das funcoes de estado */
 static enum smf_state_result state_sampling_run(void *obj);
@@ -41,6 +42,16 @@ static const struct smf_state states[MAX_STATES] = {
 	[STATE_VALIDATION] = SMF_CREATE_STATE(NULL, state_validation_run, NULL, NULL, NULL),
 	[STATE_DEEPSLEEP]  = SMF_CREATE_STATE(NULL, state_deepsleep_run, NULL, NULL, NULL),
 };
+
+static bool has_any_pms_ok(const struct sampling_result *res)
+{
+	for (uint8_t i = 0; i < SAMPLING_NUM_SAMPLES; i++) {
+		if (res->pms_ok[i]) {
+			return true;
+		}
+	}
+	return false;
+}
 
 /* 1. Estado de Leitura */
 static enum smf_state_result state_sampling_run(void *obj)
@@ -59,7 +70,7 @@ static enum smf_state_result state_sampling_run(void *obj)
 	err = sampling_run(&last_sample);
 	gpio_pin_set_dt(&led, 0);
 
-	if (err != 0 && !last_sample.pms_ok) {
+	if (err != 0 && !has_any_pms_ok(&last_sample)) {
 		hfclk_ctrl_release_if_needed();
 		smf_set_state(&s_ctx, &states[STATE_DEEPSLEEP]);
 		return 0;
@@ -106,8 +117,6 @@ static enum smf_state_result state_deepsleep_run(void *obj)
 int main(void)
 {
 	int ret;
-
-	printk("Iniciando FSM Modular com HFCLK, IEEE 802.15.4 e DeepSleep\n");
 
 	(void)hfclk_ctrl_init();
 

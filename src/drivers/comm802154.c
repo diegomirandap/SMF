@@ -6,42 +6,13 @@
 #include <string.h>
 #include <errno.h>
 
-#define IEEE802154_CHANNEL   26U
-#define IEEE802154_TX_POWER  0
-#define IEEE802154_FCS_LEN   2U
-#define IEEE802154_MAX_PSDU  125U
+#define IEEE802154_FCS_LEN  2U
+#define IEEE802154_MAX_PSDU 125U
+#define IEEE802154_MHR_LEN  11U
 
 static bool comm_ready;
-static bool radio_asleep;
+static bool radio_sleeping;
 static uint8_t tx_seq;
-static volatile bool tx_done;
-static volatile bool tx_failed;
-static volatile nrf_802154_tx_error_t last_tx_err;
-
-void nrf_802154_tx_started(const uint8_t *p_frame)
-{
-	ARG_UNUSED(p_frame);
-}
-
-void nrf_802154_transmitted_raw(uint8_t *p_frame,
-				const nrf_802154_transmit_done_metadata_t *p_metadata)
-{
-	ARG_UNUSED(p_frame);
-	ARG_UNUSED(p_metadata);
-	tx_failed = false;
-	tx_done = true;
-}
-
-void nrf_802154_tx_failed(uint8_t *p_frame,
-			  nrf_802154_tx_error_t error,
-			  const nrf_802154_transmit_done_metadata_t *p_metadata)
-{
-	ARG_UNUSED(p_frame);
-	ARG_UNUSED(p_metadata);
-	last_tx_err = error;
-	tx_failed = true;
-	tx_done = true;
-}
 
 int comm_802154_init(void)
 {
@@ -55,48 +26,40 @@ int comm_802154_init(void)
 	};
 
 	nrf_802154_init();
-	nrf_802154_channel_set(IEEE802154_CHANNEL);
-	nrf_802154_tx_power_set(IEEE802154_TX_POWER);
+	nrf_802154_channel_set(COMM_802154_CHANNEL);
+	nrf_802154_tx_power_set(COMM_802154_TX_POWER);
 	nrf_802154_pan_id_set(pan_le);
 	nrf_802154_short_address_set(src_le);
 	nrf_802154_promiscuous_set(false);
 	nrf_802154_auto_ack_set(false);
 
-	radio_asleep = nrf_802154_sleep();
+	radio_sleeping = nrf_802154_sleep();
 	comm_ready = true;
 
-	printk("[802.15.4] Status INIT: OK nrf_802154 (PAN 0x%04x, SRC 0x%04x, CH %u, sleep=%d)\n",
+	printk("[802.15.4] INIT OK | PAN=0x%04x SRC=0x%04x CH=%u sleep=%d\n",
 	       COMM_802154_PAN_ID, COMM_802154_SRC_SHORT,
-	       IEEE802154_CHANNEL, radio_asleep ? 1 : 0);
+	       COMM_802154_CHANNEL, radio_sleeping ? 1 : 0);
 	return 0;
 }
 
 int comm_802154_send(const char *payload, size_t len)
 {
-	/* Buffer raw do driver nrf_802154:
-	 * pkt[0] = tamanho total (MHR + payload + FCS)
-	 * pkt[1..2] = FCF, pkt[3] = Seq, pkt[4..5] = Dst PAN, pkt[6..7] = Dst Short,
-	 * pkt[8..9] = Src PAN, pkt[10..11] = Src Short, pkt[12..] = payload
-	 */
 	uint8_t pkt[128];
-	const size_t mhr_len = 11U;
 	size_t mpdu_len;
 	nrf_802154_transmit_metadata_t tx_meta = { 0 };
-
-	tx_meta.cca = true;
-	int64_t deadline;
+	nrf_802154_tx_error_t tx_err;
 
 	if (!comm_ready || !payload || len == 0U) {
-		printk("[802.15.4] Status SEND: modulo nao pronto ou payload invalido\n");
+		printk("[802.15.4] SEND ERRO: modulo nao pronto ou payload vazio\n");
 		return -EINVAL;
 	}
 
-	if (mhr_len + len + IEEE802154_FCS_LEN > IEEE802154_MAX_PSDU) {
-		printk("[802.15.4] Status SEND: payload excede tamanho maximo 802.15.4\n");
+	if (IEEE802154_MHR_LEN + len + IEEE802154_FCS_LEN > IEEE802154_MAX_PSDU) {
+		printk("[802.15.4] SEND ERRO: payload muito grande (%u bytes)\n", (unsigned)len);
 		return -EMSGSIZE;
 	}
 
-	mpdu_len = mhr_len + len;
+	mpdu_len = IEEE802154_MHR_LEN + len;
 	pkt[0] = (uint8_t)(mpdu_len + IEEE802154_FCS_LEN);
 
 	/* Frame Control: Data frame (0x0001), short dest & short src addr */
@@ -120,52 +83,38 @@ int comm_802154_send(const char *payload, size_t len)
 	pkt[10] = (uint8_t)(COMM_802154_SRC_SHORT & 0xFFU);
 	pkt[11] = (uint8_t)((COMM_802154_SRC_SHORT >> 8) & 0xFFU);
 
-	memcpy(&pkt[1 + mhr_len], payload, len);
+	memcpy(&pkt[1 + IEEE802154_MHR_LEN], payload, len);
 
-	if (radio_asleep) {
-		radio_asleep = !nrf_802154_sleep();
+	tx_meta.cca = true;
+
+	/* Garante que o radio saia de SLEEP antes de transmitir */
+	if (radio_sleeping) {
+		radio_sleeping = !nrf_802154_sleep();
 	}
 
-	tx_done = false;
-	tx_failed = false;
-
-	if (!nrf_802154_transmit_raw(pkt, &tx_meta)) {
-		printk("[802.15.4] Status SEND: falha ao disparar transmit_raw\n");
-		radio_asleep = nrf_802154_sleep();
+	tx_err = nrf_802154_transmit_raw(pkt, &tx_meta);
+	if (tx_err != NRF_802154_TX_ERROR_NONE) {
+		printk("[802.15.4] SEND ERRO: tx_err=%d\n", (int)tx_err);
+		radio_sleeping = nrf_802154_sleep();
 		return -EIO;
 	}
 
-	deadline = k_uptime_get() + 200;
-	while (!tx_done && k_uptime_get() < deadline) {
-		k_msleep(1);
-	}
+	/* Pequena pausa para concluir a janela de TX antes de voltar ao repouso */
+	k_msleep(10);
+	radio_sleeping = nrf_802154_sleep();
 
-	if (!tx_done) {
-		printk("[802.15.4] Status SEND: timeout aguardando TX\n");
-		radio_asleep = nrf_802154_sleep();
-		return -ETIMEDOUT;
-	}
-
-	if (tx_failed) {
-		printk("[802.15.4] Status SEND: erro TX driver (%d)\n", (int)last_tx_err);
-		radio_asleep = nrf_802154_sleep();
-		return -EIO;
-	}
-
-	printk("[802.15.4] Status SEND: OK (%u bytes payload): %s\n", (unsigned)len, payload);
+	printk("[802.15.4] SEND OK (%uB): %s | sleep=%d\n",
+	       (unsigned)len, payload, radio_sleeping ? 1 : 0);
 	return 0;
 }
 
 void comm_802154_sleep(void)
 {
-	bool ok = nrf_802154_sleep();
-
-	if (ok) {
-		radio_asleep = true;
+	if (!comm_ready) {
+		printk("[802.15.4] SLEEP: nao inicializado\n");
+		return;
 	}
 
-	printk("[802.15.4] Status SLEEP: nrf_802154_sleep=%s | asleep=%d | ready=%d\n",
-	       ok ? "OK" : "BUSY/ERR",
-	       radio_asleep ? 1 : 0,
-	       comm_ready ? 1 : 0);
+	radio_sleeping = nrf_802154_sleep();
+	printk("[802.15.4] SLEEP: sleep=%d | ready=1\n", radio_sleeping ? 1 : 0);
 }

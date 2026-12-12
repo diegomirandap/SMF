@@ -3,8 +3,9 @@
 
 #include <stddef.h>
 #include <stdint.h>
-#include <stdbool.h>
 
+#define COMM_802154_CHANNEL     26U
+#define COMM_802154_TX_POWER    0
 #define COMM_802154_PAN_ID      0xABCDU /* ID do PAN */
 #define COMM_802154_DST_SHORT   0xFFFFU /* Destino em broadcast */
 #define COMM_802154_SRC_SHORT   0x0002U /* Origem */
