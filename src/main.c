@@ -161,6 +161,7 @@ int main(void)
 		return 0;
 	}
 
+	/* Inicializa modulos */
 	(void)comm_thread_init();
 	(void)sampling_init();
 

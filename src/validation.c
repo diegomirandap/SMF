@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <zephyr/sys/printk.h>
 
+/* Divisao inteira com arredondamento simetrico para valores com sinal */
 static int32_t div_round_i32(int32_t num, int32_t den)
 {
 	if (num >= 0) {
@@ -11,6 +12,7 @@ static int32_t div_round_i32(int32_t num, int32_t den)
 	return (num - (den / 2)) / den;
 }
 
+/* Divisao inteira com arredondamento para valores sem sinal */
 static uint32_t div_round_u32(uint32_t num, uint32_t den)
 {
 	return (num + (den / 2U)) / den;
@@ -25,6 +27,7 @@ bool validation_process(const struct sampling_result *in,
 		return false;
 	}
 
+	/* Variaveis para calculo de medias */
 	int32_t sum_temp_x10 = 0;
 	int32_t sum_hum = 0;
 	uint8_t valid_dht_count = 0;
@@ -33,6 +36,7 @@ bool validation_process(const struct sampling_result *in,
 	uint32_t sum_pm10 = 0;
 	uint8_t valid_pms_count = 0;
 
+	/* Filtra leituras fora da faixa fisica esperada e acumula apenas amostras validas */
 	for (uint8_t i = 0; i < SAMPLING_NUM_SAMPLES; i++) {
 		if (in->dht_ok[i]) {
 			int16_t t_x10 = in->temp_x10[i];
@@ -50,6 +54,7 @@ bool validation_process(const struct sampling_result *in,
 			uint16_t p25 = in->pms[i].pm2_5_atm;
 			uint16_t p10 = in->pms[i].pm10_atm;
 
+			/* Limite superior de descarte para picos irreais */
 			if (p25 <= 1000 && p10 <= 2000) {
 				sum_pm25 += p25;
 				sum_pm10 += p10;
@@ -69,6 +74,7 @@ bool validation_process(const struct sampling_result *in,
 		hum_cal = (hum_avg < 0) ? 0U : (uint8_t)hum_avg;
 	}
 
+	/* Escala medias de PM2.5 e PM10 para decimos antes de formatar o payload */
 	uint16_t pm25_x10 = pm_ok ? (uint16_t)div_round_u32(sum_pm25 * 10U, valid_pms_count) : 0U;
 	uint16_t pm10_x10 = pm_ok ? (uint16_t)div_round_u32(sum_pm10 * 10U, valid_pms_count) : 0U;
 
@@ -96,6 +102,7 @@ bool validation_process(const struct sampling_result *in,
 	}
 	const char *t_sign = (temp_x10 < 0 && t_int == 0) ? "-" : "";
 
+	/* Monta o payload CSV conforme disponibilidade dos sensores (completo, parcial ou vazio) */
 	if (dht_ok && pm_ok) {
 		snprintf(payload_buf, payload_len, "%s%d.%d,%u,%u.%u,%u.%u",
 			 t_sign, t_int, t_dec, (unsigned)hum_cal,

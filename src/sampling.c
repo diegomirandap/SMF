@@ -7,6 +7,7 @@
 #include <zephyr/drivers/sensor.h>
 #include <zephyr/sys/printk.h>
 
+/* Pino de controle SET do PMS5003 obtido via alias do Devicetree */
 #define PMS_SET_NODE DT_ALIAS(pms_set)
 
 static const struct gpio_dt_spec pms_set = GPIO_DT_SPEC_GET(PMS_SET_NODE, gpios);
@@ -14,11 +15,13 @@ static const struct device *dht_dev = DEVICE_DT_GET_ONE(aosong_dht);
 static bool pms_set_ready;
 static bool dht_ready;
 
+/* Converte struct sensor_value (parte inteira + milionesimos) para decimos de grau (ex.: 23.4 C -> 234) */
 static int16_t sensor_value_to_x10(const struct sensor_value *val)
 {
 	int32_t total_x10 = (val->val1 * 10) + (val->val2 / 100000);
 	int32_t rem = val->val2 % 100000;
 
+	/* Arredonda para o decimo mais proximo a partir de +/- 0.05 */
 	if (rem >= 50000) {
 		total_x10++;
 	} else if (rem <= -50000) {
@@ -28,6 +31,7 @@ static int16_t sensor_value_to_x10(const struct sensor_value *val)
 	return (int16_t)total_x10;
 }
 
+/* Converte struct sensor_value para uint8_t arredondado e saturado entre 0 e 255 */
 static uint8_t sensor_value_to_u8(const struct sensor_value *val)
 {
 	int32_t res = val->val1;
@@ -114,6 +118,7 @@ static void print_sample_reading(const struct sampling_result *out, uint8_t idx)
 	if (t_dec < 0) {
 		t_dec = -t_dec;
 	}
+	/* Garante o sinal '-' quando a temperatura está entre -0.9 C e -0.1 C (t_int == 0) */
 	if (t_x10 < 0 && t_int == 0) {
 		t_sign = "-";
 	}
@@ -160,6 +165,7 @@ static void read_sample_at(struct sampling_result *out, uint8_t idx)
 		return;
 	}
 
+	/* Busca nova amostra no hardware antes de ler os canais */
 	out->dht_err[idx] = sensor_sample_fetch(dht_dev);
 	if (out->dht_err[idx] != 0) {
 		printk("[SAMPLING] Amostra %u: falha ao ler amostra AM2302 (err %d).\n",
@@ -167,9 +173,11 @@ static void read_sample_at(struct sampling_result *out, uint8_t idx)
 		return;
 	}
 
+	/* Extrai os valores dos canais */
 	sensor_channel_get(dht_dev, SENSOR_CHAN_AMBIENT_TEMP, &raw_temp);
 	sensor_channel_get(dht_dev, SENSOR_CHAN_HUMIDITY, &raw_hum);
 
+	/* Converte os valores para o formato desejado */
 	out->temp_x10[idx] = sensor_value_to_x10(&raw_temp);
 	out->humidity[idx] = sensor_value_to_u8(&raw_hum);
 	out->dht_ok[idx] = true;
@@ -195,10 +203,12 @@ int sampling_run(struct sampling_result *out)
 	for (uint8_t i = 0; i < SAMPLING_NUM_SAMPLES; i++) {
 		read_sample_at(out, i);
 
+		/* Conta a amostra se ao menos um dos sensores respondeu com sucesso */
 		if (out->dht_ok[i] || out->pms_ok[i]) {
 			ok_count++;
 		}
 
+		/* Aguarda o intervalo entre as amostras */
 		if (i + 1 < SAMPLING_NUM_SAMPLES) {
 			k_sleep(K_MSEC(SAMPLING_INTERVAL_MS));
 		}

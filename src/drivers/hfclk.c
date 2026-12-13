@@ -9,6 +9,7 @@ static struct onoff_manager *hfclk_mgr;
 static struct onoff_client hfclk_cli;
 static bool hfclk_active;
 
+/* Inicializa o controle do HFCLK */
 int hfclk_ctrl_init(void)
 {
 	hfclk_mgr = z_nrf_clock_control_get_onoff(CLOCK_CONTROL_NRF_SUBSYS_HF);
@@ -21,6 +22,7 @@ int hfclk_ctrl_init(void)
 	return 0;
 }
 
+/* Controle  do HFCLK */
 int hfclk_ctrl_acquire(void)
 {
 	int err;
@@ -57,6 +59,7 @@ int hfclk_ctrl_acquire(void)
 	return 0;
 }
 
+/* Libera o HFCLK se estiver ativo */
 void hfclk_ctrl_release_if_needed(void)
 {
 	int err;
