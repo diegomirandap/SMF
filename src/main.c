@@ -1,7 +1,7 @@
 #include <zephyr/kernel.h>
-#include <zephyr/drivers/gpio.h>
+/*#include <zephyr/drivers/gpio.h>*/
 #include <zephyr/smf.h>
-#include <zephyr/sys/printk.h>
+/*#include <zephyr/sys/printk.h>*/
 #include <stdbool.h>
 #include <string.h>
 #include "drivers/hfclk.h"
@@ -10,8 +10,8 @@
 #include "validation.h"
 
 /* Definicao do LED no Devicetree */
-#define LED0_NODE DT_ALIAS(led0)
-static const struct gpio_dt_spec led = GPIO_DT_SPEC_GET(LED0_NODE, gpios);
+/*#define LED0_NODE DT_ALIAS(led0)
+static const struct gpio_dt_spec led = GPIO_DT_SPEC_GET(LED0_NODE, gpios);*/
 
 /* Definicao dos Estados da FSM */
 enum sensor_fsm_states {
@@ -70,10 +70,10 @@ static enum smf_state_result state_sampling_run(void *obj)
 		return 0;
 	}
 
-	gpio_pin_set_dt(&led, 1);
+	/*gpio_pin_set_dt(&led, 1);*/
 
 	err = sampling_run(&last_sample);
-	gpio_pin_set_dt(&led, 0);
+	/*gpio_pin_set_dt(&led, 0);*/
 
 	if (err != 0 && !has_any_pms_ok(&last_sample)) {
 		hfclk_ctrl_release_if_needed();
@@ -92,9 +92,9 @@ static enum smf_state_result state_validation_run(void *obj)
 
 	ARG_UNUSED(obj);
 
-	gpio_pin_set_dt(&led, 1);
+	/*gpio_pin_set_dt(&led, 1);
 	k_sleep(K_MSEC(100));
-	gpio_pin_set_dt(&led, 0);
+	gpio_pin_set_dt(&led, 0);*/
 
 	payload_buffer[0] = '\0';
 	ok = validation_process(&last_sample, &last_valid_vals,
@@ -120,9 +120,9 @@ static enum smf_state_result state_tx_run(void *obj)
 	len = strnlen(payload_buffer, sizeof(payload_buffer));
 	if (has_payload && len > 0) {
 		(void)hfclk_ctrl_acquire();
-		gpio_pin_set_dt(&led, 1);
+		/*gpio_pin_set_dt(&led, 1);*/
 		(void)comm_thread_send(payload_buffer, len);
-		gpio_pin_set_dt(&led, 0);
+		/*gpio_pin_set_dt(&led, 0);*/
 	}
 
 	has_payload = false;
@@ -135,11 +135,11 @@ static enum smf_state_result state_deepsleep_run(void *obj)
 {
 	ARG_UNUSED(obj);
 
-	gpio_pin_set_dt(&led, 0);
+	/*gpio_pin_set_dt(&led, 0);*/
 	(void)sampling_set_pms_sleep(true);
 	hfclk_ctrl_release_if_needed();
 
-	printk("[DEEPSLEEP] Entrando em repouso por %u segundos...\n", sleep_interval_sec);
+	/*printk("[DEEPSLEEP] Entrando em repouso por %u segundos...\n", sleep_interval_sec);*/
 	k_sleep(K_SECONDS(sleep_interval_sec));
 
 	smf_set_state(&s_ctx, &states[STATE_SAMPLING]);
@@ -152,14 +152,14 @@ int main(void)
 
 	(void)hfclk_ctrl_init();
 
-	if (!gpio_is_ready_dt(&led)) {
+	/*if (!gpio_is_ready_dt(&led)) {
 		return 0;
 	}
 
 	ret = gpio_pin_configure_dt(&led, GPIO_OUTPUT_INACTIVE);
 	if (ret < 0) {
 		return 0;
-	}
+	}*/
 
 	/* Inicializa modulos */
 	(void)comm_thread_init();

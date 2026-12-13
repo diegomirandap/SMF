@@ -3,7 +3,7 @@
 #include <zephyr/kernel.h>
 #include <zephyr/device.h>
 #include <zephyr/drivers/uart.h>
-#include <zephyr/sys/printk.h>
+/*#include <zephyr/sys/printk.h>*/
 
 #define PMS5003_UART_NODE DT_NODELABEL(uart0)
 #define PMS5003_FRAME_LEN  32
@@ -41,7 +41,7 @@ static bool pms5003_verify_frame(const uint8_t *buf)
 int pms5003_init(void)
 {
 	if (!device_is_ready(uart_dev)) {
-		printk("[PMS5003] UART nao esta pronta\n");
+		/*printk("[PMS5003] UART nao esta pronta\n");*/
 		return -ENODEV;
 	}
 

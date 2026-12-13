@@ -5,7 +5,7 @@
 #include <zephyr/device.h>
 #include <zephyr/drivers/gpio.h>
 #include <zephyr/drivers/sensor.h>
-#include <zephyr/sys/printk.h>
+/*#include <zephyr/sys/printk.h>*/
 
 /* Pino de controle SET do PMS5003 obtido via alias do Devicetree */
 #define PMS_SET_NODE DT_ALIAS(pms_set)
@@ -62,11 +62,11 @@ int sampling_set_pms_sleep(bool sleep)
 	/* GPIO_ACTIVE_HIGH: 1 = ativo/acordado (SET alto), 0 = sleep (SET baixo) */
 	ret = gpio_pin_set_dt(&pms_set, sleep ? 0 : 1);
 	if (ret < 0) {
-		printk("[SAMPLING] Erro ao ajustar pino SET (err %d)\n", ret);
+		/*printk("[SAMPLING] Erro ao ajustar pino SET (err %d)\n", ret);*/
 		return ret;
 	}
 
-	printk("[SAMPLING] PMS5003 em modo %s\n", sleep ? "SLEEP" : "ATIVO");
+	/*printk("[SAMPLING] PMS5003 em modo %s\n", sleep ? "SLEEP" : "ATIVO");*/
 	return 0;
 }
 
@@ -75,13 +75,13 @@ int sampling_init(void)
 	int ret = 0;
 
 	if (!gpio_is_ready_dt(&pms_set)) {
-		printk("[SAMPLING] AVISO: GPIO SET do PMS5003 nao esta pronto.\n");
+		/*printk("[SAMPLING] AVISO: GPIO SET do PMS5003 nao esta pronto.\n");*/
 		ret = -ENODEV;
 	} else {
 		/* Inicia em sleep (nivel baixo) para economizar energia ate a primeira amostragem */
 		int g_err = gpio_pin_configure_dt(&pms_set, GPIO_OUTPUT_INACTIVE);
 		if (g_err < 0) {
-			printk("[SAMPLING] AVISO: Falha ao configurar pino SET (err %d)\n", g_err);
+			/*printk("[SAMPLING] AVISO: Falha ao configurar pino SET (err %d)\n", g_err);*/
 			ret = g_err;
 		} else {
 			pms_set_ready = true;
@@ -90,7 +90,7 @@ int sampling_init(void)
 
 	if (!dht_dev || !device_is_ready(dht_dev)) {
 		dht_ready = false;
-		printk("[SAMPLING] AVISO: Dispositivo AM2302 nao esta pronto.\n");
+		/*printk("[SAMPLING] AVISO: Dispositivo AM2302 nao esta pronto.\n");*/
 		if (ret == 0) {
 			ret = -ENODEV;
 		}
@@ -99,7 +99,7 @@ int sampling_init(void)
 	}
 
 	if (pms5003_init() < 0) {
-		printk("[SAMPLING] AVISO: PMS5003 UART nao inicializada.\n");
+		/*printk("[SAMPLING] AVISO: PMS5003 UART nao inicializada.\n");*/
 		if (ret == 0) {
 			ret = -EIO;
 		}
@@ -107,7 +107,7 @@ int sampling_init(void)
 
 	return ret;
 }
-
+/*
 static void print_sample_reading(const struct sampling_result *out, uint8_t idx)
 {
 	int16_t t_x10 = out->temp_x10[idx];
@@ -118,7 +118,7 @@ static void print_sample_reading(const struct sampling_result *out, uint8_t idx)
 	if (t_dec < 0) {
 		t_dec = -t_dec;
 	}
-	/* Garante o sinal '-' quando a temperatura está entre -0.9 C e -0.1 C (t_int == 0) */
+	/* Garante o sinal '-' quando a temperatura está entre -0.9 C e -0.1 C (t_int == 0) *
 	if (t_x10 < 0 && t_int == 0) {
 		t_sign = "-";
 	}
@@ -138,7 +138,7 @@ static void print_sample_reading(const struct sampling_result *out, uint8_t idx)
 	} else {
 		printk(" | PMS: N/A (err %d)\n", out->pms_err[idx]);
 	}
-}
+}*/
 
 static void read_sample_at(struct sampling_result *out, uint8_t idx)
 {
@@ -154,22 +154,22 @@ static void read_sample_at(struct sampling_result *out, uint8_t idx)
 	out->pms_err[idx] = pms5003_read(&out->pms[idx], 2000);
 	if (out->pms_err[idx] == 0) {
 		out->pms_ok[idx] = true;
-	} else {
+	} /*else {
 		printk("[SAMPLING] Amostra %u: falha ao ler PMS5003 (err %d)\n",
 		       idx + 1, out->pms_err[idx]);
-	}
+	}*/
 
 	/* Leitura do AM2302 */
 	if (!dht_ready || !dht_dev) {
-		printk("[SAMPLING] Amostra %u: AM2302 nao inicializado!\n", idx + 1);
+		/*printk("[SAMPLING] Amostra %u: AM2302 nao inicializado!\n", idx + 1);*/
 		return;
 	}
 
 	/* Busca nova amostra no hardware antes de ler os canais */
 	out->dht_err[idx] = sensor_sample_fetch(dht_dev);
 	if (out->dht_err[idx] != 0) {
-		printk("[SAMPLING] Amostra %u: falha ao ler amostra AM2302 (err %d).\n",
-		       idx + 1, out->dht_err[idx]);
+		/*printk("[SAMPLING] Amostra %u: falha ao ler amostra AM2302 (err %d).\n",
+		       idx + 1, out->dht_err[idx]);*/
 		return;
 	}
 
@@ -182,7 +182,7 @@ static void read_sample_at(struct sampling_result *out, uint8_t idx)
 	out->humidity[idx] = sensor_value_to_u8(&raw_hum);
 	out->dht_ok[idx] = true;
 
-	print_sample_reading(out, idx);
+	/*print_sample_reading(out, idx);*/
 }
 
 int sampling_run(struct sampling_result *out)
@@ -197,7 +197,7 @@ int sampling_run(struct sampling_result *out)
 
 	/* Acorda o PMS5003 (SET em nivel alto) e aguarda estabilizacao */
 	(void)sampling_set_pms_sleep(false);
-	printk("[SAMPLING] Aquecendo PMS5003 por %d segundos...\n", SAMPLING_WARMUP);
+	/*printk("[SAMPLING] Aquecendo PMS5003 por %d segundos...\n", SAMPLING_WARMUP);*/
 	k_sleep(K_SECONDS(SAMPLING_WARMUP));
 
 	for (uint8_t i = 0; i < SAMPLING_NUM_SAMPLES; i++) {
@@ -214,8 +214,8 @@ int sampling_run(struct sampling_result *out)
 		}
 	}
 
-	printk("[SAMPLING] Leitura concluida (%u/%u amostras com dados)\n",
-	       ok_count, SAMPLING_NUM_SAMPLES);
+	/*printk("[SAMPLING] Leitura concluida (%u/%u amostras com dados)\n",
+	       ok_count, SAMPLING_NUM_SAMPLES);*/
 
 	if (ok_count == 0) {
 		return (!dht_ready || !dht_dev) ? -ENODEV : out->dht_err[0];

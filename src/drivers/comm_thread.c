@@ -3,7 +3,7 @@
 #include <errno.h>
 #include <string.h>
 #include <zephyr/kernel.h>
-#include <zephyr/sys/printk.h>
+/*#include <zephyr/sys/printk.h>*/
 #include <zephyr/net/openthread.h>
 #include <openthread/instance.h>
 #include <openthread/ip6.h>
@@ -29,7 +29,7 @@ static void configure_thread_network(void)
 	otError ot_err;
 
 	if (!ot) {
-		printk("[THREAD] Aviso: instancia OpenThread nula\n");
+		/*printk("[THREAD] Aviso: instancia OpenThread nula\n");*/
 		return;
 	}
 
@@ -72,6 +72,7 @@ static void configure_thread_network(void)
 
 	/* Aplica o conjunto de parametros operacionais */
 	openthread_mutex_lock();
+	/*
 	ot_err = otDatasetSetActive(ot, &dataset);
 	if (ot_err != OT_ERROR_NONE) {
 		printk("[THREAD] Falha otDatasetSetActive (err %d)\n", (int)ot_err);
@@ -83,7 +84,7 @@ static void configure_thread_network(void)
 	ot_err = otThreadSetEnabled(ot, true);
 	if (ot_err != OT_ERROR_NONE) {
 		printk("[THREAD] Falha otThreadSetEnabled (err %d)\n", (int)ot_err);
-	}
+	}*/
 	openthread_mutex_unlock();
 }
 
@@ -107,7 +108,7 @@ int comm_thread_init(void)
 	memset(&dst_ip6, 0, sizeof(dst_ip6));
 	ot_err = otIp6AddressFromString(THREAD_DST_IPV6, &dst_ip6);
 	if (ot_err != OT_ERROR_NONE) {
-		printk("[THREAD] Endereco IPv6 invalido (err %d)\n", (int)ot_err);
+		/*printk("[THREAD] Endereco IPv6 invalido (err %d)\n", (int)ot_err);*/
 		return -EINVAL;
 	}
 
@@ -120,14 +121,14 @@ int comm_thread_init(void)
 		openthread_mutex_unlock();
 		if (ot_err == OT_ERROR_NONE) {
 			udp_open = true;
-		} else {
+		} /*else {
 			printk("[THREAD] Aviso otUdpOpen (err %d)\n", (int)ot_err);
-		}
+		}*/
 	}
 
 	thread_ready = true;
-	printk("[THREAD] Thread inicializado (canal %d, PAN 0x%04x, porta %d)\n",
-	       COMM_THREAD_CHANNEL, COMM_THREAD_PAN_ID, COMM_THREAD_UDP_PORT);
+	/*printk("[THREAD] Thread inicializado (canal %d, PAN 0x%04x, porta %d)\n",
+	       COMM_THREAD_CHANNEL, COMM_THREAD_PAN_ID, COMM_THREAD_UDP_PORT);*/
 	return 0;
 }
 
@@ -146,7 +147,7 @@ int comm_thread_send(const char *payload, size_t len)
 
 	ot = openthread_get_default_instance();
 	if (!ot) {
-		printk("[THREAD] Falha no envio: instancia OpenThread nula\n");
+		/*printk("[THREAD] Falha no envio: instancia OpenThread nula\n");*/
 		return -ENODEV;
 	}
 
@@ -166,7 +167,7 @@ int comm_thread_send(const char *payload, size_t len)
 		ot_err = otUdpOpen(ot, &ot_udp_sock, udp_rx_cb, NULL);
 		if (ot_err != OT_ERROR_NONE) {
 			openthread_mutex_unlock();
-			printk("[THREAD] Falha ao abrir socket OT UDP (err %d)\n", (int)ot_err);
+			/*printk("[THREAD] Falha ao abrir socket OT UDP (err %d)\n", (int)ot_err);*/
 			return -EIO;
 		}
 		udp_open = true;
@@ -175,7 +176,7 @@ int comm_thread_send(const char *payload, size_t len)
 	msg = otUdpNewMessage(ot, NULL);
 	if (!msg) {
 		openthread_mutex_unlock();
-		printk("[THREAD] Falha ao alocar otMessage\n");
+		/*printk("[THREAD] Falha ao alocar otMessage\n");*/
 		return -ENOMEM;
 	}
 	/* Anexa o payload na mensagem */
@@ -183,7 +184,7 @@ int comm_thread_send(const char *payload, size_t len)
 	if (ot_err != OT_ERROR_NONE) {
 		otMessageFree(msg);
 		openthread_mutex_unlock();
-		printk("[THREAD] Falha ao anexar payload (err %d)\n", (int)ot_err);
+		/*printk("[THREAD] Falha ao anexar payload (err %d)\n", (int)ot_err);*/
 		return -EIO;
 	}
 	/* Envia a mensagem UDP */
@@ -192,11 +193,11 @@ int comm_thread_send(const char *payload, size_t len)
 
 	if (ot_err != OT_ERROR_NONE) {
 		otMessageFree(msg);
-		printk("[THREAD] Falha otUdpSend (err %d)\n", (int)ot_err);
+		/*printk("[THREAD] Falha otUdpSend (err %d)\n", (int)ot_err);*/
 		return -EIO;
 	}
 
-	printk("[THREAD] Payload enviado (%u bytes, role=%d): %.*s\n",
-	       (unsigned)len, (int)role, (int)len, payload);
+	/*printk("[THREAD] Payload enviado (%u bytes, role=%d): %.*s\n",
+	       (unsigned)len, (int)role, (int)len, payload);*/
 	return 0;
 }

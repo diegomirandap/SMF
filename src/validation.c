@@ -1,7 +1,7 @@
 #include "validation.h"
 
 #include <stdio.h>
-#include <zephyr/sys/printk.h>
+/*#include <zephyr/sys/printk.h>*/
 
 /* Divisao inteira com arredondamento simetrico para valores com sinal */
 static int32_t div_round_i32(int32_t num, int32_t den)
@@ -77,14 +77,14 @@ bool validation_process(const struct sampling_result *in,
 	/* Escala medias de PM2.5 e PM10 para decimos antes de formatar o payload */
 	uint16_t pm25_x10 = pm_ok ? (uint16_t)div_round_u32(sum_pm25 * 10U, valid_pms_count) : 0U;
 	uint16_t pm10_x10 = pm_ok ? (uint16_t)div_round_u32(sum_pm10 * 10U, valid_pms_count) : 0U;
-
+	/*
 	if (!dht_ok) {
 		printk("[VALIDATION] Alerta: AM2302 invalido ou fora dos limites fisicos!\n");
 	}
 
 	if (!pm_ok) {
 		printk("[VALIDATION] Alerta: PMS5003 invalido ou fora da faixa!\n");
-	}
+	}*/
 
 	if (out_vals) {
 		out_vals->dht_valid = dht_ok;
@@ -108,18 +108,18 @@ bool validation_process(const struct sampling_result *in,
 			 t_sign, t_int, t_dec, (unsigned)hum_cal,
 			 (unsigned)(pm25_x10 / 10U), (unsigned)(pm25_x10 % 10U),
 			 (unsigned)(pm10_x10 / 10U), (unsigned)(pm10_x10 % 10U));
-		printk("[VALIDATION] Dado Valido -> T: %s%d.%dC | H: %u%% | PM2.5: %u.%u | PM10: %u.%u\n",
+		/*printk("[VALIDATION] Dado Valido -> T: %s%d.%dC | H: %u%% | PM2.5: %u.%u | PM10: %u.%u\n",
 		       t_sign, t_int, t_dec, (unsigned)hum_cal,
 		       (unsigned)(pm25_x10 / 10U), (unsigned)(pm25_x10 % 10U),
-		       (unsigned)(pm10_x10 / 10U), (unsigned)(pm10_x10 % 10U));
+		       (unsigned)(pm10_x10 / 10U), (unsigned)(pm10_x10 % 10U));*/
 		return true;
 	}
 
 	if (dht_ok) {
 		snprintf(payload_buf, payload_len, "%s%d.%d,%u,NA,NA",
 			 t_sign, t_int, t_dec, (unsigned)hum_cal);
-		printk("[VALIDATION] Parcialmente Valido -> T: %s%d.%dC | H: %u%% | PM2.5: NA | PM10: NA\n",
-		       t_sign, t_int, t_dec, (unsigned)hum_cal);
+		/*printk("[VALIDATION] Parcialmente Valido -> T: %s%d.%dC | H: %u%% | PM2.5: NA | PM10: NA\n",
+		       t_sign, t_int, t_dec, (unsigned)hum_cal);*/
 		return true;
 	}
 
@@ -127,9 +127,9 @@ bool validation_process(const struct sampling_result *in,
 		snprintf(payload_buf, payload_len, "NA,NA,%u.%u,%u.%u",
 			 (unsigned)(pm25_x10 / 10U), (unsigned)(pm25_x10 % 10U),
 			 (unsigned)(pm10_x10 / 10U), (unsigned)(pm10_x10 % 10U));
-		printk("[VALIDATION] Parcialmente Valido -> T: NA | H: NA | PM2.5: %u.%u | PM10: %u.%u\n",
+		/*printk("[VALIDATION] Parcialmente Valido -> T: NA | H: NA | PM2.5: %u.%u | PM10: %u.%u\n",
 		       (unsigned)(pm25_x10 / 10U), (unsigned)(pm25_x10 % 10U),
-		       (unsigned)(pm10_x10 / 10U), (unsigned)(pm10_x10 % 10U));
+		       (unsigned)(pm10_x10 / 10U), (unsigned)(pm10_x10 % 10U));*/
 		return true;
 	}
 
