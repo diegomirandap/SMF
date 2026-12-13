@@ -5,6 +5,7 @@ project(SMF)
 
 target_sources(app PRIVATE 
     src/main.c 
+    src/drivers/comm_thread.c
     src/drivers/hfclk.c
     src/drivers/pms5003.c
     src/sampling.c
