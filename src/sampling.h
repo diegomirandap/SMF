@@ -23,5 +23,6 @@ struct sampling_result {
 int sampling_init(void);
 int sampling_set_pms_sleep(bool sleep);
 int sampling_run(struct sampling_result *out);
+bool has_any_pms_ok(const struct sampling_result *res);
 
 #endif /* SAMPLING_H */

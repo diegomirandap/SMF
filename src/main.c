@@ -48,16 +48,6 @@ static const struct smf_state states[MAX_STATES] = {
 	[STATE_DEEPSLEEP]  = SMF_CREATE_STATE(NULL, state_deepsleep_run, NULL, NULL, NULL),
 };
 
-static bool has_any_pms_ok(const struct sampling_result *res)
-{
-	for (uint8_t i = 0; i < SAMPLING_NUM_SAMPLES; i++) {
-		if (res->pms_ok[i]) {
-			return true;
-		}
-	}
-	return false;
-}
-
 /* 1. Estado de Leitura */
 static enum smf_state_result state_sampling_run(void *obj)
 {
@@ -65,18 +55,12 @@ static enum smf_state_result state_sampling_run(void *obj)
 
 	ARG_UNUSED(obj);
 
-	if (hfclk_ctrl_acquire() < 0) {
-		smf_set_state(&s_ctx, &states[STATE_DEEPSLEEP]);
-		return 0;
-	}
-
 	gpio_pin_set_dt(&led, 1);
 
 	err = sampling_run(&last_sample);
 	gpio_pin_set_dt(&led, 0);
 
 	if (err != 0 && !has_any_pms_ok(&last_sample)) {
-		hfclk_ctrl_release_if_needed();
 		smf_set_state(&s_ctx, &states[STATE_DEEPSLEEP]);
 		return 0;
 	}
@@ -92,9 +76,9 @@ static enum smf_state_result state_validation_run(void *obj)
 
 	ARG_UNUSED(obj);
 
-	gpio_pin_set_dt(&led, 1);
+	/*gpio_pin_set_dt(&led, 1);
 	k_sleep(K_MSEC(100));
-	gpio_pin_set_dt(&led, 0);
+	gpio_pin_set_dt(&led, 0);*/
 
 	payload_buffer[0] = '\0';
 	ok = validation_process(&last_sample, &last_valid_vals,
@@ -104,7 +88,6 @@ static enum smf_state_result state_validation_run(void *obj)
 	if (has_payload) {
 		smf_set_state(&s_ctx, &states[STATE_TX]);
 	} else {
-		hfclk_ctrl_release_if_needed();
 		smf_set_state(&s_ctx, &states[STATE_DEEPSLEEP]);
 	}
 	return 0;
@@ -114,28 +97,30 @@ static enum smf_state_result state_validation_run(void *obj)
 static enum smf_state_result state_tx_run(void *obj)
 {
 	size_t len;
+	gpio_pin_set_dt(&led, 1);
 
 	ARG_UNUSED(obj);
 
 	len = strnlen(payload_buffer, sizeof(payload_buffer));
 	if (has_payload && len > 0) {
-		(void)hfclk_ctrl_acquire();
-		gpio_pin_set_dt(&led, 1);
-		(void)comm_thread_send(payload_buffer, len);
-		gpio_pin_set_dt(&led, 0);
+		if (hfclk_ctrl_acquire() == 0) {
+			(void)comm_thread_send(payload_buffer, len);
+			hfclk_ctrl_release_if_needed();
+		}
 	}
-
+	
 	has_payload = false;
-	hfclk_ctrl_release_if_needed();
+	gpio_pin_set_dt(&led, 0);
 	smf_set_state(&s_ctx, &states[STATE_DEEPSLEEP]);
 	return 0;
 }
+
 /* 4. Estado de DeepSleep / Repouso com Tempo Configuravel */
 static enum smf_state_result state_deepsleep_run(void *obj)
 {
 	ARG_UNUSED(obj);
 
-	gpio_pin_set_dt(&led, 0);
+	/*gpio_pin_set_dt(&led, 0);*/
 	(void)sampling_set_pms_sleep(true);
 	hfclk_ctrl_release_if_needed();
 

@@ -214,6 +214,9 @@ int sampling_run(struct sampling_result *out)
 		}
 	}
 
+	/* Coloca o PMS5003 em modo de repouso */
+	(void)sampling_set_pms_sleep(true);
+
 	printk("[SAMPLING] Leitura concluida (%u/%u amostras com dados)\n",
 	       ok_count, SAMPLING_NUM_SAMPLES);
 
@@ -222,4 +225,14 @@ int sampling_run(struct sampling_result *out)
 	}
 
 	return 0;
+}
+
+bool has_any_pms_ok(const struct sampling_result *res)
+{
+	for (uint8_t i = 0; i < SAMPLING_NUM_SAMPLES; i++) {
+		if (res->pms_ok[i]) {
+			return true;
+		}
+	}
+	return false;
 }
